@@ -1,0 +1,273 @@
+# Adobe Target Discovery Summary for Web SDK Migration Readiness
+
+## 1. Overview
+
+As part of the Adobe implementation standardization and Web SDK migration discovery phase, a review was performed across the existing Adobe Target setup to understand the current activity landscape, audience dependencies, mbox/location usage, offer configuration, profile script references, reporting dependencies, SPA rendering behavior, QA workflow, and potential migration impacts.
+
+The objective of this discovery is to establish a clear baseline of how Adobe Target is currently implemented and identify the key dependencies that need to be preserved or redesigned as the tagging strategy moves toward a centralized data layer and Web SDK-based Adobe implementation.
+
+This discovery supports the migration planning by helping the team understand:
+
+* what Target activities currently exist,
+* where and how they are rendered,
+* which mboxes, selectors, offers, and audiences are used,
+* which reporting events and metrics are tied to the activities,
+* how activity rendering is handled in SPA journeys,
+* what QA and release process is currently followed,
+* and what implementation areas may be impacted during Web SDK migration.
+
+---
+
+## 2. Adobe Target Inventory Approach
+
+To support the discovery, an API-based Adobe Target inventory solution was created. The purpose of this inventory is to extract and organize the current Adobe Target configuration into a structured, business-readable workbook.
+
+The inventory captures information from Adobe Target such as:
+
+* Target activities,
+* activity details and experience mappings,
+* mbox and selector locations,
+* offer references and offer details,
+* audience references and audience rule details,
+* reporting source and metric configuration,
+* and profile attributes/profile script-related references where available.
+
+This approach helps avoid relying only on manual review inside the Adobe Target UI and provides a more complete exportable baseline for migration analysis.
+
+The inventory workbook is intended to help the implementation and business teams review the current Target setup before migration and identify dependencies that must be considered in the future-state Web SDK implementation.
+
+---
+
+## 3. Inventory Workbook Coverage
+
+The generated inventory workbook includes multiple sections that help answer different discovery questions.
+
+### 3.1 Activities List
+
+This sheet provides a high-level view of Adobe Target activities. It helps identify the overall activity landscape, including the activity ID, activity type, activity name, status, priority, reporting source, and other available activity-level metadata.
+
+This view is useful for understanding how many activities exist and which activities may need to be reviewed during migration planning.
+
+### 3.2 Activity Details Inventory
+
+This sheet provides a detailed mapping of each activity to its experiences, Target locations, mapped offers, audience IDs, and reporting configuration.
+
+It helps answer questions such as:
+
+* Which experience is configured under each activity?
+* Which mbox or selector is used by the activity?
+* Which offer is mapped to each experience/location?
+* Which audience IDs are associated at the experience or location level?
+* Which reporting source, metric, or success event is configured?
+
+This is one of the key sheets for Web SDK migration impact analysis because it identifies the activity-level dependencies that need to be preserved.
+
+### 3.3 Offers List and Offer Details
+
+The offer inventory provides visibility into the offers currently available in Adobe Target and the details available for each offer.
+
+This helps identify:
+
+* which offers exist,
+* which offers are referenced by activities,
+* whether the offer contains HTML, script, CSS, URLs, or other content,
+* and whether any offer logic may need review before migration.
+
+This is especially useful for activities that rely on Form Composer or custom code-based rendering.
+
+### 3.4 Audiences List and Audience Details
+
+The audience inventory captures the audiences configured in Target and provides a readable breakdown of audience rule conditions where available.
+
+This helps identify:
+
+* which audiences exist,
+* which audiences are used by activities,
+* what parameters or conditions are used for qualification,
+* and whether those conditions depend on mbox parameters, profile parameters, page values, or other visitor/contextual signals.
+
+This is important because audience qualification may be directly impacted if the Web SDK migration changes how these values are passed to Adobe Target.
+
+### 3.5 Profile Script / Profile Attribute Review
+
+The inventory also supports review of profile-related attributes where available through the API. This helps identify profile values that may be referenced in audience logic or activity qualification.
+
+Where the API provides only limited information, the inventory can still be used to flag items for manual review. This helps ensure that profile-based dependencies are not missed during the migration planning phase.
+
+---
+
+## 4. Target Audience and Mbox Architecture Discovery
+
+The inventory provides a structured way to review Target audience and mbox/location architecture.
+
+From the activity and audience inventory, the team can identify:
+
+* which audiences are linked to which activities,
+* whether audiences are attached at the experience level or location level,
+* which mbox or selector locations are used for each activity,
+* which activities rely on mbox-based delivery,
+* which activities rely on selector/Form Composer-based rendering,
+* and which parameters may be required for activity qualification.
+
+This is important because the future Web SDK implementation must continue to send the right context and parameters to Target so that existing activities and audiences continue to qualify correctly.
+
+---
+
+## 5. SPA Rendering and Flicker Management Observations
+
+As part of the discovery review, the current single-page application rendering behavior was reviewed.
+
+A key observation is that a global pre-hiding snippet was not identified consistently across the reviewed implementation. Instead, rendering and flicker handling appear to be managed primarily through activity-level custom code.
+
+The current SPA rendering model can be summarized as follows:
+
+* A user navigates through a page or SPA route.
+* A Target request or mbox call is triggered.
+* Adobe Target evaluates the visitor and returns eligible activity content.
+* The returned activity response may include custom HTML or JavaScript.
+* The code injects banner or offer content into a predefined skeleton/container on the page.
+* The activity code controls whether and when the content becomes visible.
+
+This means the rendering is dependent on:
+
+* page-level skeleton containers,
+* selectors or mbox locations,
+* activity eligibility,
+* JavaScript-based injection logic,
+* timing checks,
+* and activity-level flags or priority handling.
+
+In cases where multiple activities qualify for the same page area, more than one activity may attempt to render content. The final visible banner may depend on timing, priority logic, and which activity code completes successfully first.
+
+For updated banner logic, a local flicker-management approach is being used. The container is initially hidden, the code waits for existing rendering or competing activity behavior to settle, then priority logic is applied, the intended banner is injected, and the container is made visible. This helps reduce flicker and prevents users from seeing intermediate or competing banner states.
+
+---
+
+## 6. A4T Integration and Reporting Dependencies
+
+The current Target implementation appears to follow an A4T-aligned reporting flow where Analytics tracking is connected to Target activity rendering and user interaction.
+
+Based on the observed behavior:
+
+* Target qualification happens through the configured Target request or mbox call.
+* Once the Target response is received, the activity content is rendered on the page.
+* After the banner or experience is displayed, an Analytics view/impression call is fired.
+* When the user interacts with the banner or CTA, the configured interaction event is fired.
+* Reporting is therefore tied to the actual rendered experience, not just the Target request.
+
+This is an important pattern to preserve during migration. Impression tracking should continue to fire only after the activity has been displayed, and interaction tracking should continue to fire when the user actually engages with the banner.
+
+The Target inventory helps identify the reporting dependencies used across activities, including:
+
+* reporting source,
+* metric names,
+* conversion indicators,
+* action types,
+* Target metric locations,
+* Analytics company/report suite,
+* success events,
+* and other Analytics events used for impression, interaction, or conversion reporting.
+
+These dependencies should be used as a reporting checklist during the Web SDK migration to ensure that no critical activity reporting is lost or duplicated.
+
+---
+
+## 7. Target QA, Approval, and Release Workflow
+
+The current Adobe Target QA and release process follows a controlled validation approach before activities are published to production.
+
+The typical workflow is:
+
+1. Activity code or offer logic is prepared.
+2. A QA version of the activity is created in Adobe Target.
+3. A Target QA URL is generated.
+4. The implementation team validates the activity in a local or controlled environment using the QA URL.
+5. The QA team performs detailed validation.
+6. Rendering, interaction behavior, and reporting calls are verified.
+7. Once validated, the activity is approved for production release.
+8. The activity is published to production.
+9. Post-release monitoring is performed.
+10. Long-run data and stability are reviewed before final confirmation.
+
+The QA process covers both user experience and reporting behavior. This is important because Target activities may depend on custom code, selectors, containers, timing logic, audience rules, and Analytics events.
+
+During the future Web SDK migration, this QA process should be preserved and formalized as a standard release checklist. At a minimum, validation should confirm:
+
+* the activity qualifies correctly,
+* the correct experience is displayed,
+* the banner renders in the expected location,
+* there is no flicker or conflict with other activities,
+* impression tracking fires after rendering,
+* interaction tracking fires correctly,
+* expected Analytics/A4T events are captured,
+* and production behavior remains stable after launch.
+
+---
+
+## 8. Web SDK Migration Impacts on Target Implementation
+
+The Web SDK migration may impact Adobe Target in several important ways because the overall tagging foundation, data collection approach, and Target request model are changing.
+
+The most important dependency is the existing mbox and parameter structure. Many Target audiences and activities rely on values passed through mbox parameters, profile parameters, page context, user identifiers, or other custom values. If these values are not passed correctly in the future Web SDK-based implementation, users may not qualify for the expected activities.
+
+The migration should therefore ensure that:
+
+* all existing mbox parameters are identified,
+* all profile parameters are identified,
+* audience rules depending on those parameters are mapped,
+* equivalent values are available in the future Web SDK request,
+* values are passed using the expected names or intentionally mapped names,
+* values are available across all required pages and SPA routes,
+* and the timing of data availability aligns with Target decisioning.
+
+There may also be impact on activity rendering logic. Some activities may depend on legacy objects, existing mbox behavior, `_satellite`, custom JavaScript helpers, page selectors, or local timing logic. These activities may need minor code adjustments depending on how Target decisions are returned and rendered through Web SDK.
+
+Reporting is another key impact area. Impression, click, and conversion tracking must continue to work after migration. The implementation team should confirm that the future Web SDK tagging approach continues to support the required A4T and Analytics reporting dependencies.
+
+Flicker management should also be reviewed. Since a global pre-hiding approach was not identified consistently in the current implementation, the migration provides an opportunity to decide whether a standardized pre-hiding or container-level hiding strategy is needed for key personalization areas.
+
+---
+
+## 9. Key Risks to Manage During Migration
+
+The following risks should be considered during Web SDK migration planning:
+
+* Required mbox or profile parameters may not be passed after migration.
+* Parameter names or values may change and break audience qualification.
+* Activities may not qualify even though they worked in the current implementation.
+* SPA route changes may not trigger Target decisioning at the correct time.
+* Target content may render before required containers are available.
+* Existing activity code may depend on legacy objects or timing.
+* Impression or interaction events may stop firing.
+* Analytics/A4T reporting may become inconsistent.
+* Duplicate tracking may occur if old and new tagging run in parallel.
+* Flicker may increase if a consistent pre-hiding strategy is not defined.
+
+These risks should be addressed through inventory review, parameter mapping, activity-level QA, reporting validation, and phased release monitoring.
+
+---
+
+## 10. Recommended Next Steps
+
+Based on the discovery completed so far, the recommended next steps are:
+
+1. Use the Target inventory workbook as the baseline for migration dependency review.
+2. Review all activities, offers, audiences, mboxes, selectors, and profile references captured in the inventory.
+3. Create a mapping of current mbox/profile parameters to the future Web SDK/data layer structure.
+4. Identify high-priority or business-critical activities that require deeper validation.
+5. Review Form Composer/custom-code activities for selector, skeleton, timing, and collision dependencies.
+6. Create a reporting dependency checklist from the A4T/Analytics metrics captured in the inventory.
+7. Define the expected Target request and rendering model for SPA route changes.
+8. Decide whether a centralized pre-hiding or container-hiding approach should be introduced.
+9. Validate migrated activities using QA URLs or equivalent preview/testing methods.
+10. Compare current and migrated reporting behavior before production rollout.
+
+---
+
+## 11. Conclusion
+
+The discovery work completed so far provides a strong baseline for understanding the current Adobe Target implementation. The API-based inventory helps identify the core Target assets and dependencies, including activities, audiences, offers, mboxes, selectors, reporting metrics, and profile-related references.
+
+The SPA rendering review shows that current personalization rendering is largely activity-code-driven, with local timing and flicker-management logic. The A4T review confirms that reporting depends on successful activity rendering and interaction tracking. The QA review shows that a controlled QA URL-based validation and production monitoring process is already in place.
+
+For the Web SDK migration, the key focus should be preserving audience qualification, mbox/profile parameter availability, activity rendering behavior, A4T/Analytics reporting, and flicker management. By using the inventory as the migration baseline and validating each dependency carefully, the team can reduce migration risk and support a cleaner future-state Adobe implementation.
